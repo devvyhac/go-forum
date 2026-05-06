@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"fmt"
 	"log"
 	"net"
 )
@@ -12,16 +14,27 @@ type User struct {
 
 type Client struct {
 	send chan []byte
-	conn *net.Conn
+	conn net.Conn
 	hub  *Hub
 }
 
 func (c *Client) ReadPump() {
+	reader := bufio.NewReader(c.conn)
+	defer c.conn.Close()
 
+	line, err := reader.ReadString('\n')
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	c.hub.broadcast <- []byte(line)
 }
 
 func (c *Client) WritePump() {
-
+	data := <-c.hub.broadcast
+	defer c.conn.Close()
+	fmt.Fprintln(c.conn, []byte(data))
 }
 
 type Hub struct {
@@ -81,7 +94,7 @@ func main() {
 
 		client := &Client{
 			send: make(chan []byte, 1024),
-			conn: &conn,
+			conn: conn,
 			hub:  &hub,
 		}
 
