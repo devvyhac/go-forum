@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
-	"fmt"
+	"crypto/tls"
 	"log"
 	"net"
+	"sync"
+	"time"
 )
 
 type User struct {
@@ -13,28 +15,47 @@ type User struct {
 }
 
 type Client struct {
+	User
 	send chan []byte
 	conn net.Conn
 	hub  *Hub
+	once sync.Once
 }
 
-func (c *Client) ReadPump() {
-	reader := bufio.NewReader(c.conn)
-	defer c.conn.Close()
+type Handshake struct {
+	Username string `json:"username"`
+	Version  string `json:"version"` // To ensure client/server compatibility
+}
 
-	line, err := reader.ReadString('\n')
+func (client *Client) ReadPump() {
+	defer client.Terminate()
+	reader := bufio.NewReader(client.conn)
 
-	if err != nil {
-		log.Fatal(err)
+	for {
+		line, err := reader.ReadString('\n')
+
+		if err != nil {
+			log.Println(err)
+			client.Terminate()
+			break
+		}
+
+		client.hub.broadcast <- []byte(line)
 	}
-
-	c.hub.broadcast <- []byte(line)
 }
 
-func (c *Client) WritePump() {
-	data := <-c.hub.broadcast
-	defer c.conn.Close()
-	fmt.Fprintln(c.conn, []byte(data))
+func (client *Client) WritePump() {
+	defer client.Terminate()
+	for data := range client.send {
+		client.conn.Write(data)
+	}
+}
+
+func (client *Client) Terminate() {
+	client.once.Do(func() {
+		client.hub.unregister <- client
+		client.conn.Close()
+	})
 }
 
 type Hub struct {
@@ -62,11 +83,17 @@ func (hub *Hub) Run() {
 				case client.send <- data:
 
 				default:
-					close(client.send)
-					delete(hub.registry, client)
+					go func(client *Client, data []byte) {
+						select {
+						case client.send <- data:
+						case <-time.After(time.Second * 5):
+							client.conn.Write([]byte("Timeout, client buffer full! please reconnect."))
+						}
+					}(client, data)
+
+					client.Terminate()
 				}
 			}
-
 		}
 	}
 }
@@ -79,7 +106,16 @@ func main() {
 		unregister: make(chan *Client),
 	}
 
-	listener, err := net.Listen("tcp", ":8000")
+	go hub.Run()
+
+	cert, err := tls.LoadX509KeyPair("cert.pem", "key.pem")
+	if err != nil {
+		log.Fatal("Unable to start secure connection!")
+	}
+
+	config := &tls.Config{Certificates: []tls.Certificate{cert}}
+
+	listener, err := tls.Listen("tcp", ":443", config)
 
 	if err != nil {
 		log.Fatal(err)
