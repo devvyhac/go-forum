@@ -16,7 +16,6 @@ func (client *Client) ReadPump() {
 
 		if err != nil {
 			log.Println(err)
-			client.Terminate()
 			break
 		}
 
@@ -30,7 +29,12 @@ func (client *Client) ReadPump() {
 			log.Println("Unable to parse client message!")
 			continue
 		}
-		client.hub.broadcast <- data
+
+		select {
+		case client.hub.broadcast <- data:
+		case <-time.After(time.Millisecond * 500):
+			log.Printf("Network congested: Dropped message from %s", client.user.name)
+		}
 	}
 }
 
@@ -81,27 +85,21 @@ func (hub *Hub) Run() {
 		case request := <-hub.joinQueue:
 			_, exists := hub.registry[request.Name]
 
-			if exists {
-				request.Response <- exists
+			select {
+			case request.Response <- exists:
+			default:
+				log.Println("Handshake requester vanished, dropping response.")
 			}
 
-			request.Response <- !exists
-
 		case data := <-hub.broadcast:
-			for _, client := range hub.registry {
+			for name, client := range hub.registry {
 				select {
 				case client.send <- data:
 
 				default:
-					// go func(client *Client, data []byte) {
-					// 	select {
-					// 	case client.send <- data:
-					// 	case <-time.After(time.Second * 5):
-					// 		client.conn.Write([]byte("Timeout, client buffer is full! please reconnect."))
-					// 	}
-					// }(client, data)
-
-					client.Terminate()
+					log.Printf("Dropping message for %s: buffer full", name)
+					close(client.send)
+					delete(hub.registry, name)
 				}
 			}
 		}
