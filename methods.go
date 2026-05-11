@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"log"
 	"strings"
@@ -34,9 +35,28 @@ func (client *Client) ReadPump() {
 }
 
 func (client *Client) WritePump() {
+	writer := bufio.NewWriter(client.conn)
 	defer client.Terminate()
-	for data := range client.send {
-		client.conn.Write(data)
+
+	for msg := range client.send {
+		// 1. Write to buffer
+		if _, err := writer.Write(msg); err != nil {
+			return
+		}
+
+		n := len(client.send)
+
+		for i := 0; i < n; i++ {
+			extra := <-client.send
+			if _, err := writer.Write(extra); err != nil {
+				return
+			}
+		}
+
+		// 2. Immediate Flush for real-time feel
+		if err := writer.Flush(); err != nil {
+			return
+		}
 	}
 }
 
@@ -51,27 +71,35 @@ func (hub *Hub) Run() {
 	for {
 		select {
 		case client := <-hub.register:
-			hub.registry[client] = true
+			hub.registry[client.user.name] = client
 
 		case client := <-hub.unregister:
-			if _, ok := hub.registry[client]; ok {
+			if _, ok := hub.registry[client.user.name]; ok {
 				close(client.send)
-				delete(hub.registry, client)
+				delete(hub.registry, client.user.name)
+			}
+		case request := <-hub.joinQueue:
+			_, exists := hub.registry[request.Name]
+
+			if exists {
+				request.Response <- exists
 			}
 
+			request.Response <- !exists
+
 		case data := <-hub.broadcast:
-			for client := range hub.registry {
+			for _, client := range hub.registry {
 				select {
 				case client.send <- data:
 
 				default:
-					go func(client *Client, data []byte) {
-						select {
-						case client.send <- data:
-						case <-time.After(time.Second * 5):
-							client.conn.Write([]byte("Timeout, client buffer full! please reconnect."))
-						}
-					}(client, data)
+					// go func(client *Client, data []byte) {
+					// 	select {
+					// 	case client.send <- data:
+					// 	case <-time.After(time.Second * 5):
+					// 		client.conn.Write([]byte("Timeout, client buffer is full! please reconnect."))
+					// 	}
+					// }(client, data)
 
 					client.Terminate()
 				}

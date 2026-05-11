@@ -12,21 +12,26 @@ type User struct {
 	name string
 }
 
+type JoinRequest struct {
+	Name     string
+	Response chan bool
+}
 
 type Hub struct {
-	registry   map[*Client]bool
+	registry   map[string]*Client
 	register   chan *Client
 	broadcast  chan []byte
 	unregister chan *Client
+	joinQueue  chan JoinRequest
 }
 
 type Client struct {
-	user User
-	send chan []byte
-	conn net.Conn
+	user   User
+	send   chan []byte
+	conn   net.Conn
 	reader *bufio.Reader
-	hub  *Hub
-	once sync.Once
+	hub    *Hub
+	once   sync.Once
 }
 
 type Handshake struct {
@@ -35,8 +40,8 @@ type Handshake struct {
 }
 
 type Message struct {
-	Type string
-	Sender string
+	Type    string
+	Sender  string
 	Content string
-	Time time.Time
+	Time    time.Time
 }

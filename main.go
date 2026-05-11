@@ -11,11 +11,10 @@ import (
 	"time"
 )
 
-
 func HandleHandshake(conn net.Conn, hub *Hub) {
 	reader := bufio.NewReader(conn)
 	conn.SetDeadline(time.Now().Add(time.Second * 5))
-	
+
 	var handshake Handshake
 
 	if err := json.NewDecoder(reader).Decode(&handshake); err != nil {
@@ -29,11 +28,11 @@ func HandleHandshake(conn net.Conn, hub *Hub) {
 	user := User{id: rand.IntN(1000), name: handshake.Username}
 
 	client := &Client{
-		user: user,
-		send: make(chan []byte, 1024),
+		user:   user,
+		send:   make(chan []byte, 1024),
 		reader: reader,
-		conn: conn,
-		hub:  hub,
+		conn:   conn,
+		hub:    hub,
 	}
 
 	hub.register <- client
@@ -45,7 +44,7 @@ func HandleHandshake(conn net.Conn, hub *Hub) {
 
 func main() {
 	hub := Hub{
-		registry:   make(map[*Client]bool),
+		registry:   make(map[string]*Client),
 		register:   make(chan *Client),
 		broadcast:  make(chan []byte),
 		unregister: make(chan *Client),
@@ -74,6 +73,6 @@ func main() {
 			continue
 		}
 
-		go HandleHandshake(conn, &hub)		
+		go HandleHandshake(conn, &hub)
 	}
 }
