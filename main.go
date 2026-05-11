@@ -3,99 +3,44 @@ package main
 import (
 	"bufio"
 	"crypto/tls"
+	"encoding/json"
+	"fmt"
 	"log"
+	"math/rand/v2"
 	"net"
-	"sync"
 	"time"
 )
 
-type User struct {
-	id   int
-	name string
-}
 
-type Client struct {
-	User
-	send chan []byte
-	conn net.Conn
-	hub  *Hub
-	once sync.Once
-}
+func HandleHandshake(conn net.Conn, hub *Hub) {
+	reader := bufio.NewReader(conn)
+	conn.SetDeadline(time.Now().Add(time.Second * 5))
+	
+	var handshake Handshake
 
-type Handshake struct {
-	Username string `json:"username"`
-	Version  string `json:"version"` // To ensure client/server compatibility
-}
-
-func (client *Client) ReadPump() {
-	defer client.Terminate()
-	reader := bufio.NewReader(client.conn)
-
-	for {
-		line, err := reader.ReadString('\n')
-
-		if err != nil {
-			log.Println(err)
-			client.Terminate()
-			break
-		}
-
-		client.hub.broadcast <- []byte(line)
+	if err := json.NewDecoder(reader).Decode(&handshake); err != nil {
+		log.Printf("Handshake Failed: %v", err)
+		conn.Close()
+		return
 	}
-}
 
-func (client *Client) WritePump() {
-	defer client.Terminate()
-	for data := range client.send {
-		client.conn.Write(data)
+	conn.SetDeadline(time.Time{})
+
+	user := User{id: rand.IntN(1000), name: handshake.Username}
+
+	client := &Client{
+		user: user,
+		send: make(chan []byte, 1024),
+		reader: reader,
+		conn: conn,
+		hub:  hub,
 	}
-}
 
-func (client *Client) Terminate() {
-	client.once.Do(func() {
-		client.hub.unregister <- client
-		client.conn.Close()
-	})
-}
+	hub.register <- client
 
-type Hub struct {
-	registry   map[*Client]bool
-	register   chan *Client
-	broadcast  chan []byte
-	unregister chan *Client
-}
+	go client.ReadPump()
+	go client.WritePump()
 
-func (hub *Hub) Run() {
-	for {
-		select {
-		case client := <-hub.register:
-			hub.registry[client] = true
-
-		case client := <-hub.unregister:
-			if _, ok := hub.registry[client]; ok {
-				close(client.send)
-				delete(hub.registry, client)
-			}
-
-		case data := <-hub.broadcast:
-			for client := range hub.registry {
-				select {
-				case client.send <- data:
-
-				default:
-					go func(client *Client, data []byte) {
-						select {
-						case client.send <- data:
-						case <-time.After(time.Second * 5):
-							client.conn.Write([]byte("Timeout, client buffer full! please reconnect."))
-						}
-					}(client, data)
-
-					client.Terminate()
-				}
-			}
-		}
-	}
 }
 
 func main() {
@@ -115,6 +60,7 @@ func main() {
 
 	config := &tls.Config{Certificates: []tls.Certificate{cert}}
 
+	fmt.Println("Listening to incoming connections...")
 	listener, err := tls.Listen("tcp", ":443", config)
 
 	if err != nil {
@@ -128,15 +74,6 @@ func main() {
 			continue
 		}
 
-		client := &Client{
-			send: make(chan []byte, 1024),
-			conn: conn,
-			hub:  &hub,
-		}
-
-		hub.register <- client
-
-		go client.ReadPump()
-		go client.WritePump()
+		go HandleHandshake(conn, &hub)		
 	}
 }
