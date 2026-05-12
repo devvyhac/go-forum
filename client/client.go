@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -26,7 +28,7 @@ func main() {
 		ServerName: "l2e-forum.local",
 	}
 
-	conn, err := tls.Dial("tcp", "l23-forum.local", config)
+	conn, err := tls.Dial("tcp", "l2e-forum.local:443", config)
 
 	if err != nil {
 		log.Fatal("Unable to establish secure connection!")
@@ -35,4 +37,26 @@ func main() {
 	defer conn.Close()
 
 	fmt.Println("Connected to Server!")
+
+	netReader := bufio.NewReader(conn)
+	prompt, err := netReader.ReadString('\n')
+
+	if err != nil {
+		log.Fatalf("Handshake Failed, server disconnected!: %s", err)
+	}
+
+	var username string
+
+	fmt.Print(strings.TrimSuffix(prompt, "\n"))
+	fmt.Scan(&username)
+
+	conn.Write([]byte(username + "\n"))
+
+	greetings, err := netReader.ReadString('\n')
+
+	if err != nil {
+		log.Fatalf("Connection Failed!: %s", err)
+	}
+
+	fmt.Print(greetings)
 }

@@ -26,16 +26,17 @@ type Hub struct {
 }
 
 type Client struct {
-	user   User
-	send   chan []byte
-	conn   net.Conn
-	reader *bufio.Reader
-	hub    *Hub
-	once   sync.Once
+	info    User
+	send    chan []byte
+	conn    net.Conn
+	scanner *bufio.Scanner
+	reader  *bufio.Reader
+	hub     *Hub
+	once    sync.Once
 }
 
 type Handshake struct {
-	Version  string `json:"version"` // To ensure client/server compatibility
+	Version string `json:"version"` // To ensure client/server compatibility
 }
 
 type Message struct {

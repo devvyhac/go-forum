@@ -24,7 +24,7 @@ func (client *Client) ReadPump() {
 			continue
 		}
 
-		data, marshalError := json.Marshal(Message{Type: "chat", Sender: client.user.name, Content: strippedLine, Time: time.Now()})
+		data, marshalError := json.Marshal(Message{Type: "chat", Sender: client.info.name, Content: strippedLine, Time: time.Now()})
 		if marshalError != nil {
 			log.Println("Unable to parse client message!")
 			continue
@@ -33,7 +33,7 @@ func (client *Client) ReadPump() {
 		select {
 		case client.hub.broadcast <- data:
 		case <-time.After(time.Millisecond * 500):
-			log.Printf("Network congested: Dropped message from %s", client.user.name)
+			log.Printf("Network congested: Dropped message from %s", client.info.name)
 		}
 	}
 }
@@ -75,12 +75,12 @@ func (hub *Hub) Run() {
 	for {
 		select {
 		case client := <-hub.register:
-			hub.registry[client.user.name] = client
+			hub.registry[client.info.name] = client
 
 		case client := <-hub.unregister:
-			if _, ok := hub.registry[client.user.name]; ok {
+			if _, ok := hub.registry[client.info.name]; ok {
 				close(client.send)
-				delete(hub.registry, client.user.name)
+				delete(hub.registry, client.info.name)
 			}
 		case request := <-hub.joinQueue:
 			_, exists := hub.registry[request.Name]

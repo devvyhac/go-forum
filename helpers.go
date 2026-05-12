@@ -2,12 +2,9 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
-	"log"
 	"math/rand/v2"
 	"net"
 	"strings"
-	"time"
 )
 
 func ValidataUsername(username string, hub *Hub) bool {
@@ -18,43 +15,46 @@ func ValidataUsername(username string, hub *Hub) bool {
 	return exist
 }
 
-func PromptClient(input *bufio.Scanner, conn net.Conn, prompt string) string {
+func PromptClient(reader *bufio.Reader, conn net.Conn, prompt string) string {
 	var name string
-	conn.Write([]byte(prompt))
+	conn.Write([]byte(prompt + "\n"))
 
-	if input.Scan() {
-		name = input.Text()
-		return strings.TrimSpace(name)
+	name, err := reader.ReadString('\n')
+
+	if err != nil {
+		return ""
 	}
 
-	return ""
+	return strings.TrimSpace(name)
 }
 
 func HandleHandshake(conn net.Conn, hub *Hub) {
+
+	// conn.SetDeadline(time.Now().Add(time.Second * 5))
+
+	// var handshake Handshake
+
+	// if err := json.NewDecoder(reader).Decode(&handshake); err != nil {
+	// 	log.Printf("Handshake Failed: %v", err)
+	// 	conn.Close()
+	// 	return
+	// }
+
+	// conn.SetDeadline(time.Time{})
+
+	// fmt.Printf("Conn details: %+v\n", conn)
+
 	reader := bufio.NewReader(conn)
-	conn.SetDeadline(time.Now().Add(time.Second * 5))
-
-	var handshake Handshake
-
-	if err := json.NewDecoder(reader).Decode(&handshake); err != nil {
-		log.Printf("Handshake Failed: %v", err)
-		conn.Close()
-		return
-	}
-
-	conn.SetDeadline(time.Time{})
-
-	scanner := bufio.NewScanner(conn)
-	name := PromptClient(scanner, conn, "Please enter a username: ")
+	name := PromptClient(reader, conn, "Please enter a username: ")
 
 	for name == "" || ValidataUsername(name, hub) {
-		name = PromptClient(scanner, conn, "Username taken, enter a new username: ")
+		name = PromptClient(reader, conn, "Username taken, enter a new username: ")
 	}
 
 	user := User{id: rand.IntN(1000), name: name}
 
 	client := &Client{
-		user:   user,
+		info:   user,
 		send:   make(chan []byte, 1024),
 		reader: reader,
 		conn:   conn,
@@ -66,4 +66,5 @@ func HandleHandshake(conn net.Conn, hub *Hub) {
 	go client.ReadPump()
 	go client.WritePump()
 
+	conn.Write([]byte("Welcome to the Hub.\n"))
 }
