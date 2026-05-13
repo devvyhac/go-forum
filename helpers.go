@@ -32,6 +32,9 @@ func PromptClient(reader *bufio.Reader, conn net.Conn, hub *Hub, prompt string) 
 		if name == "" || ValidataUsername(name, hub) {
 			prompt = "Username taken, enter another one: "
 			continue
+		} else if len(name) > 15 {
+			prompt = "Username too long, enter another one: "
+			continue
 		}
 
 		return name
