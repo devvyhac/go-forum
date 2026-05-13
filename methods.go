@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -42,9 +43,19 @@ func (client *Client) WritePump() {
 	writer := bufio.NewWriter(client.conn)
 	defer client.Terminate()
 
+	// var item Message
+	// err := json.Unmarshal(data, &item)
+
+	// if err != nil {
+	// 	fmt.Println(err)
+	// }
+
 	for msg := range client.send {
+
 		// 1. Write to buffer
+		msg = append(msg, '\n')
 		if _, err := writer.Write(msg); err != nil {
+			fmt.Println(err)
 			return
 		}
 
@@ -52,6 +63,7 @@ func (client *Client) WritePump() {
 
 		for i := 0; i < n; i++ {
 			extra := <-client.send
+			extra = append(extra, '\n')
 			if _, err := writer.Write(extra); err != nil {
 				return
 			}
@@ -92,6 +104,7 @@ func (hub *Hub) Run() {
 			}
 
 		case data := <-hub.broadcast:
+
 			for name, client := range hub.registry {
 				select {
 				case client.send <- data:

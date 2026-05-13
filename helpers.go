@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"net"
 	"strings"
@@ -15,17 +17,25 @@ func ValidataUsername(username string, hub *Hub) bool {
 	return exist
 }
 
-func PromptClient(reader *bufio.Reader, conn net.Conn, prompt string) string {
-	var name string
-	conn.Write([]byte(prompt + "\n"))
+func PromptClient(reader *bufio.Reader, conn net.Conn, hub *Hub, prompt string) string {
+	for {
+		Respond("prompt", prompt, conn)
 
-	name, err := reader.ReadString('\n')
+		input, err := reader.ReadString('\n')
+		if err != nil {
+			return ""
+		}
 
-	if err != nil {
-		return ""
+		name := strings.TrimSpace(input)
+
+		// Validation gate: loop continues if name is invalid or empty
+		if name == "" || ValidataUsername(name, hub) {
+			prompt = "Username taken, enter another one: "
+			continue
+		}
+
+		return name
 	}
-
-	return strings.TrimSpace(name)
 }
 
 func HandleHandshake(conn net.Conn, hub *Hub) {
@@ -42,14 +52,8 @@ func HandleHandshake(conn net.Conn, hub *Hub) {
 
 	// conn.SetDeadline(time.Time{})
 
-	// fmt.Printf("Conn details: %+v\n", conn)
-
 	reader := bufio.NewReader(conn)
-	name := PromptClient(reader, conn, "Please enter a username: ")
-
-	for name == "" || ValidataUsername(name, hub) {
-		name = PromptClient(reader, conn, "Username taken, enter a new username: ")
-	}
+	name := PromptClient(reader, conn, hub, "Please enter a username: ")
 
 	user := User{id: rand.IntN(1000), name: name}
 
@@ -66,5 +70,22 @@ func HandleHandshake(conn net.Conn, hub *Hub) {
 	go client.ReadPump()
 	go client.WritePump()
 
-	conn.Write([]byte("Welcome to the Hub.\n"))
+	message := fmt.Sprintf("%s joined the chat. 😊\n", client.info.name)
+	Respond("auth_success", message, client.conn)
+	fmt.Print(message)
+	hub.broadcast <- []byte(message)
+}
+
+func Respond(responseType, message string, conn net.Conn) {
+	data := Handshake{Message: message, Type: responseType}
+
+	handshake, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+
+	payload := append(handshake, '\n')
+	if _, err := conn.Write(payload); err != nil {
+		return
+	}
 }

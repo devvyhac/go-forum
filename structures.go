@@ -36,7 +36,9 @@ type Client struct {
 }
 
 type Handshake struct {
-	Version string `json:"version"` // To ensure client/server compatibility
+	Type    string
+	Status  string
+	Message string
 }
 
 type Message struct {
