@@ -14,7 +14,7 @@ func (client *Client) ReadPump() {
 	for {
 		line, err := client.reader.ReadString('\n')
 
-		if err != nil {
+		if err != nil && strings.TrimSpace(client.info.name) != "" {
 			event := fmt.Sprintf("%s left the chat. 🤬\n", client.info.name)
 			client.hub.SendAll(event)
 			break
@@ -117,6 +117,9 @@ func (hub *Hub) Run() {
 	for {
 		select {
 		case client := <-hub.register:
+			if strings.TrimSpace(client.info.name) == "" {
+				continue
+			}
 			hub.registry[client.info.name] = client
 
 		case client := <-hub.unregister:
