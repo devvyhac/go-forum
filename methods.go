@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
@@ -16,7 +15,8 @@ func (client *Client) ReadPump() {
 		line, err := client.reader.ReadString('\n')
 
 		if err != nil {
-			log.Println(err)
+			event := fmt.Sprintf("%s left the chat. 🤬\n", client.info.name)
+			client.hub.SendAll(event)
 			break
 		}
 
@@ -25,11 +25,36 @@ func (client *Client) ReadPump() {
 			continue
 		}
 
-		data, marshalError := json.Marshal(Message{Type: "chat", Sender: client.info.name, Content: strippedLine, Time: time.Now()})
-		if marshalError != nil {
-			log.Println("Unable to parse client message!")
+		switch strippedLine {
+		case "/users":
+			var data []string
+			for name, _ := range client.hub.registry {
+				data = append(data, name)
+			}
+
+			result := ""
+
+			for i, name := range data {
+				result += name
+				if i != len(data)-1 {
+					result += ", "
+				}
+			}
+
+			result = "Active Users ~ " + result
+
+			client.send <- FormatData("command", "Hub", result)
+			continue
+
+		case "/help", "/info":
+
+			result := "Command List ~ /help, /users, /exit. more coming soon."
+
+			client.send <- FormatData("command", "Hub", result)
 			continue
 		}
+
+		data := FormatData("chat", client.info.name, strippedLine)
 
 		select {
 		case client.hub.broadcast <- data:
@@ -42,13 +67,6 @@ func (client *Client) ReadPump() {
 func (client *Client) WritePump() {
 	writer := bufio.NewWriter(client.conn)
 	defer client.Terminate()
-
-	// var item Message
-	// err := json.Unmarshal(data, &item)
-
-	// if err != nil {
-	// 	fmt.Println(err)
-	// }
 
 	for msg := range client.send {
 
@@ -81,6 +99,18 @@ func (client *Client) Terminate() {
 		client.hub.unregister <- client
 		client.conn.Close()
 	})
+}
+
+func (hub *Hub) SendAll(msg string) {
+	data := FormatData("event", "Hub", msg)
+
+	for name, cl := range hub.registry {
+		select {
+		case cl.send <- data:
+		default:
+			log.Printf("Dropping message for %s", name)
+		}
+	}
 }
 
 func (hub *Hub) Run() {

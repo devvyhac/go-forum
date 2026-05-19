@@ -17,12 +17,18 @@ type JoinRequest struct {
 	Response chan bool
 }
 
+type ChatType struct {
+	joinCode string
+	private  bool
+}
+
 type Hub struct {
 	registry   map[string]*Client
 	register   chan *Client
 	broadcast  chan []byte
 	unregister chan *Client
 	joinQueue  chan JoinRequest
+	chatType   *ChatType
 }
 
 type Client struct {
