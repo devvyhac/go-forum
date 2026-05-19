@@ -38,17 +38,13 @@ enter "help" to see command list.
 
 			if client == "all" {
 				for user, _ := range hub.registry {
-					select {
-					case hub.unregister <- hub.registry[user]:
-						fmt.Print(fmt.Sprintf("%s removed from the chat\n", user))
-					}
+					hub.unregister <- hub.registry[user]
+					fmt.Printf("%s removed from the chat\n", user)
 				}
 			} else if _, ok := hub.registry[client]; ok {
-				select {
-				case hub.unregister <- hub.registry[client]:
-					hub.SendAll(fmt.Sprintf("%s removed from the chat by Hub\n", client))
-					fmt.Print(fmt.Sprintf("%s removed from the chat\n", client))
-				}
+				hub.unregister <- hub.registry[client]
+				hub.SendAll(fmt.Sprintf("%s removed from the chat by Hub\n", client))
+				fmt.Printf("%s removed from the chat\n", client)
 			}
 
 		case "code":
