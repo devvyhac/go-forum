@@ -72,6 +72,11 @@ func HandleHandshake(conn net.Conn, hub *Hub) {
 
 	reader := bufio.NewReader(conn)
 	name := PromptClient(reader, conn, hub, "Please enter a username: ")
+
+	if name == "" {
+		return
+	}
+
 	if hub.chatType.private {
 		if err := VerifyJoinCode(reader, conn, hub, "Enter private chat code: "); err != nil {
 			conn.Write([]byte(fmt.Sprintf("%v\n", err)))
